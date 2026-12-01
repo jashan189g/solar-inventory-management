@@ -1,0 +1,371 @@
+        <!-- ======================================================== -->
+        <!-- SALES MAIN SCREEN (Sales List) -->
+        <!-- ======================================================== -->
+        <div v-if="currentView === 'sales'">
+            <div class="topbar">
+                <div class="topbar-title">
+                    <h3>Sales</h3>
+                    <p>Outward entries register for Customer and Dealer sales</p>
+                </div>
+                <div>
+                    <button class="btn btn-primary px-3 fw-semibold" @click="navigate('new_sale')">
+                        <i class="bi bi-plus-circle-fill me-1"></i> + New Sale
+                    </button>
+                </div>
+            </div>
+
+            <div class="app-card">
+                <div class="app-card-header">
+                    <div class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 400px;">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white border-end-0 text-secondary"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control border-start-0" placeholder="Search sale no, party, invoice..." v-model="saleSearch" @input="fetchSales">
+                        </div>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Sale No.</th>
+                                <th>Date</th>
+                                <th>Sale Type</th>
+                                <th>Party</th>
+                                <th>Invoice No.</th>
+                                <th class="text-center">Items</th>
+                                <th class="text-end">Qty</th>
+                                <th class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="sal in sales" :key="sal.id" class="clickable-row" @click="openSaleDetail(sal.id)">
+                                <td><span class="badge bg-success-subtle text-success border fw-bold px-2 py-1">{{ sal.sale_number }}</span></td>
+                                <td><strong>{{ sal.formatted_date }}</strong></td>
+                                <td><span class="badge bg-light text-dark border">{{ sal.sale_type }}</span></td>
+                                <td class="fw-semibold text-dark">{{ sal.party_name }}</td>
+                                <td>{{ sal.invoice_number || '-' }}</td>
+                                <td class="text-center">{{ sal.total_items }}</td>
+                                <td class="text-end fw-bold text-dark">{{ sal.total_quantity }}</td>
+                                <td class="text-center" @click.stop>
+                                    <button class="btn btn-sm btn-outline-primary" @click="openSaleDetail(sal.id)"><i class="bi bi-eye"></i> Details</button>
+                                </td>
+                            </tr>
+                            <tr v-if="sales.length === 0">
+                                <td colspan="8" class="text-center py-5 text-secondary">No sale entries found.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================================================== -->
+        <!-- NEW SALE VIEW -->
+        <!-- ======================================================== -->
+        <div v-if="currentView === 'new_sale'">
+            <div class="topbar">
+                <div class="topbar-title">
+                    <h3>New Sale</h3>
+                    <p>Record outward consignment of solar panels and inverters</p>
+                </div>
+                <div>
+                    <button class="btn btn-outline-secondary" @click="navigate('sales')">
+                        <i class="bi bi-arrow-left me-1"></i> Back to Sales
+                    </button>
+                </div>
+            </div>
+
+            <div class="app-card">
+                <div class="app-card-header bg-light">
+                    <h6 class="m-0 fw-bold text-dark"><i class="bi bi-receipt me-1 text-primary"></i> Sale Header</h6>
+                </div>
+                <div class="app-card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold small text-secondary">Sale Type <span class="text-danger">*</span></label>
+                            <select class="form-select" v-model="saleForm.sale_type" @change="onSaleTypeChange">
+                                <option value="Customer">Customer Sale</option>
+                                <option value="Dealer">Dealer Sale</option>
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold small text-secondary">Party Name <span class="text-danger">*</span></label>
+                            <select class="form-select" v-model="saleForm.party_id" @change="onSalePartyChange">
+                                <option v-for="p in getActivePartiesForSaleType" :key="p.id" :value="p.id">
+                                    {{ p.party_name }} ({{ p.party_type }})
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small text-secondary">Date <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" v-model="saleForm.sale_date">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small text-secondary">Invoice Number</label>
+                            <input type="text" class="form-control" placeholder="e.g. INV-500" v-model="saleForm.invoice_number">
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold small text-secondary">Address</label>
+                            <input type="text" class="form-control" placeholder="Address..." v-model="saleForm.address">
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold small text-secondary">Description</label>
+                            <input type="text" class="form-control" placeholder="Remarks..." v-model="saleForm.description">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="app-card mt-3">
+                <div class="app-card-header bg-light d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 fw-bold text-dark"><i class="bi bi-boxes me-1 text-primary"></i> Material / Items</h6>
+                    <button class="btn btn-sm btn-outline-primary fw-semibold" @click="addSaleItemRow">
+                        <i class="bi bi-plus-lg me-1"></i> Add Item
+                    </button>
+                </div>
+                
+                <div class="p-3 border-bottom" v-for="(it, idx) in saleForm.items" :key="idx">
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-md-1 text-center pb-2"><span class="badge bg-secondary rounded-circle">{{ idx + 1 }}</span></div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-secondary">Item <span class="text-danger">*</span></label>
+                            <select class="form-select" v-model="it.item_id" @change="onSaleItemSelectionChange(it)">
+                                <option :value="null">-- Select Item --</option>
+                                <option v-for="opt in activeItemOptions" :key="opt.id" :value="opt.id">
+                                    {{ opt.item_name }} ({{ opt.watt_capacity }}) - {{ opt.item_type }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold small text-secondary">Quantity <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" min="1" v-model="it.quantity" @input="validateSaleSerials(it)">
+                        </div>
+                        <div class="col-md-2 pb-1">
+                            <button class="btn btn-outline-danger w-100" @click="removeSaleItemRow(idx)" :disabled="saleForm.items.length === 1">
+                                <i class="bi bi-trash"></i> Remove
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Serial Number Input section -->
+                    <div class="row g-2 mt-1" v-if="it.item_config && it.item_config.serial_required">
+                        <div class="col-md-1"></div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold small text-secondary">Paste Serial Numbers</label>
+                            <textarea class="form-control serial-textarea" rows="4" placeholder="TATA001&#10;TATA002" v-model="it.raw_serials" @input="validateSaleSerials(it)"></textarea>
+                            <div class="d-flex justify-content-between mt-1">
+                                <small class="fw-bold" :class="getSaleSerialBadgeClass(it)">Count: {{ getSerialLinesCount(it.raw_serials) }} / {{ it.quantity || 0 }}</small>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-secondary">Validation Status</label>
+                            <div class="border rounded p-2 bg-light" style="max-height: 120px; overflow-y: auto; font-size: 0.85rem;">
+                                <div v-if="it.validated_serials.length === 0" class="text-muted fst-italic">Waiting for serials...</div>
+                                <div v-for="v in it.validated_serials" :key="v.serial_number" class="d-flex justify-content-between border-bottom py-1">
+                                    <span><code>{{ v.serial_number }}</code></span>
+                                    <span v-if="v.status === 'Found'" class="text-success"><i class="bi bi-check-circle-fill"></i> DO: {{ v.do_number }}</span>
+                                    <span v-else-if="v.status === 'Sold'" class="text-danger"><i class="bi bi-x-circle-fill"></i> Sold ({{ v.error }})</span>
+                                    <span v-else class="text-warning text-dark"><i class="bi bi-exclamation-triangle-fill"></i> Not Found in Purchase</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="app-card-header bg-light border-top d-flex justify-content-end gap-2">
+                    <button class="btn btn-secondary px-4" @click="navigate('sales')">Cancel</button>
+                    <button class="btn btn-success px-4 fw-semibold" @click="saveSale" :disabled="isSaving">
+                        <span v-if="isSaving" class="spinner-border spinner-border-sm me-1"></span>
+                        <i v-else class="bi bi-check2-circle me-1"></i>
+                        {{ isSaving ? 'Saving...' : 'Save Sale' }}
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================================================== -->
+        <!-- SALE DETAILS VIEW -->
+        <!-- ======================================================== -->
+        <div v-if="currentView === 'sale_detail' && selectedSale">
+            <div class="topbar">
+                <div class="topbar-title">
+                    <div class="d-flex align-items-center gap-2">
+                        <h3>Sale Details</h3>
+                        <span class="badge bg-success fs-6">{{ selectedSale.sale_number }}</span>
+                    </div>
+                    <p>Outward consignment record &bull; Date: {{ selectedSale.formatted_date }}</p>
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-secondary" @click="navigate('sales')"><i class="bi bi-arrow-left me-1"></i> Back</button>
+                    <button class="btn btn-outline-dark" onclick="window.print()"><i class="bi bi-printer me-1"></i> Print</button>
+                </div>
+            </div>
+
+            <div class="app-card mb-4">
+                <div class="app-card-body">
+                    <div class="row g-4">
+                        <div class="col-md-3">
+                            <small class="text-secondary d-block fw-semibold">Sale No.</small>
+                            <span class="fw-bold fs-6 text-success">{{ selectedSale.sale_number }}</span>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-secondary d-block fw-semibold">Date</small>
+                            <span class="fw-bold fs-6">{{ selectedSale.formatted_date }}</span>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-secondary d-block fw-semibold">Sale Type</small>
+                            <span class="badge bg-light text-dark border">{{ selectedSale.sale_type }}</span>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-secondary d-block fw-semibold">Invoice Number</small>
+                            <span class="fw-medium">{{ selectedSale.invoice_number || '-' }}</span>
+                        </div>
+                        <div class="col-md-6">
+                            <small class="text-secondary d-block fw-semibold">Party ({{ selectedSale.sale_type }})</small>
+                            <div class="fw-bold fs-6 text-dark">{{ selectedSale.party_name }}</div>
+                            <small class="text-muted">{{ selectedSale.address || '-' }}</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="app-card">
+                <div class="app-card-header"><h6 class="m-0 fw-bold text-dark"><i class="bi bi-boxes me-1 text-primary"></i> Outwarded Items</h6></div>
+                <div class="table-responsive">
+                    <table class="table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th>Type</th>
+                                <th class="text-end">Quantity</th>
+                                <th>Serial Numbers</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="it in selectedSale.items" :key="it.sale_item_id">
+                                <td class="fw-bold text-dark">{{ it.item_name }} ({{ it.watt_capacity }})</td>
+                                <td>{{ it.item_type }}</td>
+                                <td class="text-end fw-bold fs-6">{{ it.quantity }}</td>
+                                <td>
+                                    <template v-if="it.serial_required">
+                                        <div style="max-height: 150px; overflow-y: auto; font-size: 0.85rem;" class="border p-2 rounded bg-light">
+                                            <div v-for="s in it.serials" :key="s.serial_number" class="d-flex justify-content-between border-bottom py-1">
+                                                <code>{{ s.serial_number }}</code>
+                                                <span v-if="s.match_status === 'Found'" class="text-success"><i class="bi bi-check-circle-fill"></i> DO: {{ s.do_number || 'Matched' }}</span>
+                                                <span v-else class="text-warning text-dark"><i class="bi bi-exclamation-triangle-fill"></i> Not Found</span>
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <span v-else class="text-muted small">Not Applicable</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================================================== -->
+        <!-- SERIAL SEARCH VIEW -->
+        <!-- ======================================================== -->
+        <div v-if="currentView === 'serial_search'">
+            <div class="topbar">
+                <div class="topbar-title">
+                    <h3>Serial Search</h3>
+                    <p>Track the lifecycle of a solar panel or inverter serial number</p>
+                </div>
+            </div>
+
+            <div class="app-card">
+                <div class="app-card-body p-5 text-center">
+                    <div class="input-group input-group-lg mx-auto" style="max-width: 600px;">
+                        <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-upc-scan"></i></span>
+                        <input type="text" class="form-control border-start-0" placeholder="Enter or scan Serial Number..." v-model="serialSearchQuery" @keyup.enter="searchSerial">
+                        <button class="btn btn-primary px-4" @click="searchSerial" :disabled="serialSearchLoading">
+                            <span v-if="serialSearchLoading" class="spinner-border spinner-border-sm"></span>
+                            <span v-else>Search</span>
+                        </button>
+                    </div>
+
+                    <div v-if="serialSearchResult" class="mt-5 text-start mx-auto" style="max-width: 800px;">
+                        <h4 class="fw-bold mb-4 text-center">Serial: <span class="text-primary">{{ serialSearchQuery.toUpperCase() }}</span></h4>
+                        
+                        <div class="row g-4">
+                            <div class="col-md-6">
+                                <div class="card h-100 border-success border-opacity-50">
+                                    <div class="card-header bg-success-subtle text-success fw-bold"><i class="bi bi-box-arrow-in-down me-1"></i> Purchase History</div>
+                                    <div class="card-body">
+                                        <template v-if="serialSearchResult.purchase">
+                                            <p class="mb-1 text-muted small">Supplier</p>
+                                            <h6 class="fw-bold">{{ serialSearchResult.purchase.supplier }}</h6>
+                                            <hr>
+                                            <div class="d-flex justify-content-between mb-2">
+                                                <span class="text-muted small">DO Number:</span>
+                                                <span class="fw-semibold">{{ serialSearchResult.purchase.do_number }}</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between mb-2">
+                                                <span class="text-muted small">Invoice:</span>
+                                                <span class="fw-semibold">{{ serialSearchResult.purchase.invoice_number }}</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between">
+                                                <span class="text-muted small">Purchase Date:</span>
+                                                <span class="fw-semibold">{{ serialSearchResult.purchase.date }}</span>
+                                            </div>
+                                        </template>
+                                        <template v-else>
+                                            <div class="text-center text-muted py-4">
+                                                <i class="bi bi-exclamation-circle fs-3 d-block mb-2"></i>
+                                                Not found in Purchase records.
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="card h-100 border-primary border-opacity-50">
+                                    <div class="card-header bg-primary-subtle text-primary fw-bold"><i class="bi bi-box-arrow-up-right me-1"></i> Sale History</div>
+                                    <div class="card-body">
+                                        <template v-if="serialSearchResult.sale">
+                                            <p class="mb-1 text-muted small">Customer / Dealer</p>
+                                            <h6 class="fw-bold">{{ serialSearchResult.sale.party }}</h6>
+                                            <hr>
+                                            <div class="d-flex justify-content-between mb-2">
+                                                <span class="text-muted small">Sale No:</span>
+                                                <span class="fw-semibold text-primary">{{ serialSearchResult.sale.sale_number }}</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between mb-2">
+                                                <span class="text-muted small">Invoice:</span>
+                                                <span class="fw-semibold">{{ serialSearchResult.sale.invoice_number }}</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between mb-2">
+                                                <span class="text-muted small">Sale Date:</span>
+                                                <span class="fw-semibold">{{ serialSearchResult.sale.date }}</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between">
+                                                <span class="text-muted small">Match Status:</span>
+                                                <span class="badge" :class="serialSearchResult.sale.match_status === 'Found' ? 'bg-success' : 'bg-warning text-dark'">
+                                                    {{ serialSearchResult.sale.match_status }}
+                                                </span>
+                                            </div>
+                                        </template>
+                                        <template v-else>
+                                            <div class="text-center text-muted py-4">
+                                                <i class="bi bi-shop fs-3 d-block mb-2"></i>
+                                                Not sold yet. Available in stock.
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div v-else-if="serialSearchResult === false" class="mt-5 text-center text-danger">
+                        <i class="bi bi-x-circle fs-1 d-block mb-2"></i>
+                        <h5 class="fw-bold">Serial Number Not Found</h5>
+                        <p class="text-muted">This serial number does not exist in any Purchase or Sale records.</p>
+                    </div>
+                </div>
+            </div>
+        </div>

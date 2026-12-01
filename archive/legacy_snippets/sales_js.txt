@@ -1,0 +1,169 @@
+        // ---------- Sales Operations ----------
+        async fetchSales() {
+            try {
+                const res = await axios.get('/api/sales', { params: { q: this.saleSearch } });
+                this.sales = res.data;
+            } catch (err) {
+                console.error("Error fetching sales:", err);
+            }
+        },
+        async openSaleDetail(id) {
+            try {
+                const res = await axios.get(`/api/sales/${id}`);
+                this.selectedSale = res.data;
+                this.navigate('sale_detail');
+            } catch (err) {
+                alert('Sale not found or error loading details.');
+            }
+        },
+        onSaleTypeChange() {
+            this.saleForm.party_id = null;
+        },
+        onSalePartyChange() {
+            const partyId = this.saleForm.party_id;
+            const party = this.parties.find(p => p.id === partyId);
+            if (party && party.address) {
+                this.saleForm.address = party.address;
+            } else {
+                this.saleForm.address = '';
+            }
+        },
+        addSaleItemRow() {
+            this.saleForm.items.push({
+                item_id: null,
+                item_config: null,
+                quantity: 1,
+                raw_serials: '',
+                validated_serials: []
+            });
+        },
+        removeSaleItemRow(idx) {
+            if (this.saleForm.items.length > 1) {
+                this.saleForm.items.splice(idx, 1);
+            }
+        },
+        onSaleItemSelectionChange(row) {
+            const item = this.items.find(i => i.id === row.item_id);
+            row.item_config = item || null;
+            row.raw_serials = '';
+            row.validated_serials = [];
+        },
+        getSerialLinesCount(text) {
+            if (!text) return 0;
+            return text.split('\n').map(s => s.trim()).filter(s => s).length;
+        },
+        getSaleSerialBadgeClass(row) {
+            const count = this.getSerialLinesCount(row.raw_serials);
+            if (count === 0) return 'text-secondary';
+            if (count === Number(row.quantity)) return 'text-success';
+            return 'text-danger';
+        },
+        async validateSaleSerials(row) {
+            if (!row.raw_serials) {
+                row.validated_serials = [];
+                return;
+            }
+            const lines = row.raw_serials.split('\n').map(s => s.trim()).filter(s => s);
+            if (lines.length === 0) {
+                row.validated_serials = [];
+                return;
+            }
+            try {
+                const res = await axios.post('/api/serials/validate', { serials: lines });
+                row.validated_serials = res.data.results || [];
+            } catch (err) {
+                console.error("Error validating serials:", err);
+            }
+        },
+        async saveSale() {
+            if (!this.saleForm.sale_type) return alert("Please select Sale Type");
+            if (!this.saleForm.party_id) return alert("Please select a Party");
+            if (!this.saleForm.sale_date) return alert("Please select Sale Date");
+
+            for (let i = 0; i < this.saleForm.items.length; i++) {
+                const it = this.saleForm.items[i];
+                if (!it.item_id) return alert(`Please select an item in row ${i + 1}`);
+                if (!it.quantity || it.quantity <= 0) return alert(`Quantity must be > 0 in row ${i + 1}`);
+
+                if (it.item_config && it.item_config.serial_required) {
+                    const count = this.getSerialLinesCount(it.raw_serials);
+                    if (count !== Number(it.quantity)) {
+                        return alert(`Row ${i + 1} (${it.item_config.item_name}): ${it.quantity} serial numbers are required. Only ${count} entered.`);
+                    }
+                    // Check if any serial is already sold
+                    if (it.validated_serials) {
+                        const sold = it.validated_serials.filter(v => v.status === 'Sold');
+                        if (sold.length > 0) {
+                            return alert(`Row ${i + 1}: Serial ${sold[0].serial_number} has already been sold!`);
+                        }
+                    }
+                }
+            }
+
+            const payloadItems = this.saleForm.items.map(it => {
+                let sers = [];
+                if (it.item_config && it.item_config.serial_required && it.raw_serials) {
+                    sers = it.raw_serials.split('\n').map(s => s.trim()).filter(s => s);
+                }
+                return {
+                    item_id: it.item_id,
+                    quantity: Number(it.quantity),
+                    serial_numbers: sers
+                };
+            });
+
+            this.isSaving = true;
+            try {
+                const payload = {
+                    sale_type: this.saleForm.sale_type,
+                    party_id: this.saleForm.party_id,
+                    sale_date: this.saleForm.sale_date,
+                    invoice_number: this.saleForm.invoice_number,
+                    address: this.saleForm.address,
+                    description: this.saleForm.description,
+                    items: payloadItems
+                };
+                const res = await axios.post('/api/sales', payload);
+                this.showToast(res.data.message || 'Sale saved successfully.');
+                
+                // Reset form
+                this.saleForm = {
+                    sale_type: 'Customer',
+                    party_id: null,
+                    sale_date: new Date().toISOString().split('T')[0],
+                    invoice_number: '',
+                    address: '',
+                    description: '',
+                    items: [{ item_id: null, item_config: null, quantity: 1, raw_serials: '', validated_serials: [] }]
+                };
+                
+                this.navigate('sales');
+                if (res.data.sale_id) {
+                    this.openSaleDetail(res.data.sale_id);
+                }
+            } catch (err) {
+                alert(err.response?.data?.error || 'Failed to save sale.');
+            } finally {
+                this.isSaving = false;
+            }
+        },
+
+        // ---------- Serial Search Operations ----------
+        async searchSerial() {
+            if (!this.serialSearchQuery) return;
+            this.serialSearchLoading = true;
+            this.serialSearchResult = null;
+            try {
+                const res = await axios.get('/api/search/serial', { params: { q: this.serialSearchQuery } });
+                if (res.data === null || res.data === "") {
+                    this.serialSearchResult = false; // Not found
+                } else {
+                    this.serialSearchResult = res.data;
+                }
+            } catch (err) {
+                console.error("Search error:", err);
+                alert("Error searching for serial number.");
+            } finally {
+                this.serialSearchLoading = false;
+            }
+        }
