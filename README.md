@@ -40,12 +40,14 @@ Built with a **Python/Flask** backend and a responsive **Vue 3** Single Page App
 
 ## 📸 Screenshots
 
-*(Add screenshots of your Dashboard, Serial Breakdown, and Purchase Entry screens here before sharing publicly)*
+### Dashboard Overview
+![Dashboard Overview](screenshots/Dashboard-Overview.png)
 
-```
-[ Dashboard & Stock Overview ]      [ Inward Consignment Entry ]
-[ Serial Number Barcode Lookup ]    [ Multi-Company Selector ]
-```
+### Item Master Overview
+![Item Master Overview](screenshots/ItemMaster-Overview.png)
+
+### Purchase Overview
+![Purchase Overview](screenshots/Purchase-Overview.png)
 
 ---
 
